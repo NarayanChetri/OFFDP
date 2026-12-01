@@ -63,14 +63,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, isOnli
   };
 
   const handleLogin = async () => {
+    if (loading) return;
+
     if (!username.trim() || !password.trim()) {
       showAlert('Sign In Error', 'Please enter your username and password.', 'error');
       return;
     }
 
     setLoading(true);
-    const result = await AuthService.login(username, password, rememberMe, isOnline);
-    setLoading(false);
+    let result;
+    try {
+      result = await AuthService.login(username, password, rememberMe, isOnline);
+    } finally {
+      setLoading(false);
+    }
 
     if (result.success && result.user) {
       if (result.user.role !== selectedRole) {
@@ -240,6 +246,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, isOnli
                 placeholderTextColor={COLORS.textMuted}
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
+                returnKeyType="done"
+                onSubmitEditing={handleLogin}
               />
               <TouchableOpacity
                 onPress={() => setShowPassword((prev) => !prev)}
