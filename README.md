@@ -12,9 +12,9 @@
 
 ```mermaid
 flowchart LR
-    A["Field Worker<br/>(Device - Offline Ready)"] -->|"1. Save Form, GPS, Photo"| B["Local Store<br/>(AsyncStorage + Sync Queue)"]
-    B -->|"2. NetInfo Reconnect / 15s Sync"| C["Supabase Cloud<br/>(field_records & app_users)"]
-    C -->|"3. Pull Records"| D["Supervisor<br/>(Review / Approve / Reject / Edit)"]
+    A["Field Worker (Offline Ready)"] -->|"1. Save Form, GPS, Photo"| B["Local Store (AsyncStorage + Sync Queue)"]
+    B -->|"2. NetInfo Reconnect / 15s Sync"| C["Supabase Cloud (field_records and app_users)"]
+    C -->|"3. Pull Records"| D["Supervisor (Review / Approve / Edit)"]
 ```
 
 ---
@@ -45,23 +45,23 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     participant W as Field Worker
-    participant AS as AsyncStorage (Device)
-    participant Q as Sync Queue (Device)
-    participant Net as NetInfo + 15s Timer
-    participant Cloud as Supabase (field_records)
+    participant AS as AsyncStorage
+    participant Q as Sync Queue
+    participant Net as NetInfo Sync
+    participant Cloud as Supabase Cloud
 
     W->>AS: 1. Submit Survey
-    Note over AS: Validates & normalizes 12-digit Aadhaar.<br/>Blocks duplicate households.
-    AS-->>W: Saved locally as "pending"
-    W->>Q: 2. Enqueue CREATE / UPDATE job
+    Note over AS: Validates 12-digit Aadhaar and blocks duplicates
+    AS-->>W: Saved locally as pending
+    W->>Q: 2. Enqueue CREATE or UPDATE job
 
     alt Device is Offline
         Note over Q: Persisted safely in local Sync Queue
-    else Device is Online (or Reconnects)
-        Net->>Q: 3. Trigger SyncService.executeSync()
+    else Device is Online
+        Net->>Q: 3. Trigger SyncService.executeSync
         Q->>Cloud: 4. Upsert record to field_records
         Cloud-->>Q: 5. Acknowledged
-        Q->>AS: 6. Mark queue item & record as "synced"
+        Q->>AS: 6. Mark queue item and record as synced
     end
 ```
 
@@ -71,10 +71,10 @@ sequenceDiagram
 stateDiagram-v2
     [*] --> draft: Save Draft
     [*] --> pending: Submit Survey
-    draft --> pending: Resume & Submit
+    draft --> pending: Resume and Submit
     pending --> synced: SyncService uploads to Supabase
     synced --> approved: Supervisor approves
-    synced --> rejected: Supervisor rejects (with reason)
+    synced --> rejected: Supervisor rejects with reason
 ```
 
 ---
@@ -90,7 +90,7 @@ erDiagram
         string username
         string password
         string name
-        string role "supervisor | field_worker"
+        string role
         string email
         string created_at
     }
@@ -101,9 +101,9 @@ erDiagram
         float latitude
         float longitude
         string observation_type
-        jsonb data "CensusData JSON"
+        jsonb data
         string photo_url
-        string status "pending | synced | approved | rejected"
+        string status
         int version
         jsonb vector_clock
         string submitted_by FK
@@ -115,7 +115,7 @@ erDiagram
         string updated_at
     }
 
-    app_users ||--o{ field_records : "submits / reviews"
+    app_users ||--o{ field_records : "submits and reviews"
 ```
 
 #### Online-First Auth & Offline Credential Cache
@@ -128,14 +128,14 @@ erDiagram
 
 ```mermaid
 flowchart TD
-    Start["Enter Username & Password"] --> Supa["Attempt Supabase app_users Lookup<br/>(8s request timeout)"]
+    Start["Enter Username and Password"] --> Supa["Attempt Supabase app_users Lookup (8s timeout)"]
     Supa -->|"Server Authenticated"| Cache["Cache Salted Hash in AsyncStorage"]
-    Cache --> Success["Login Success → Dashboard"]
+    Cache --> Success["Login Success -> Dashboard"]
     Supa -->|"Server Rejected"| Revoke["Invalidate Stale Local Cache"]
     Revoke --> Fail["Show Invalid Credentials"]
 
-    Supa -->|"Network / Timeout Error"| HasCache{"Previously Signed In<br/>on This Device?"}
-    HasCache -->|"Yes"| VerifyHash["Verify Against Local Password Hash"]
+    Supa -->|"Network or Timeout Error"| HasCache{"Previously Signed In on Device?"}
+    HasCache -->|"Yes"| VerifyHash["Verify Local Password Hash"]
     VerifyHash -->|"Match"| Success
     VerifyHash -->|"Mismatch"| Fail
     HasCache -->|"No"| NeedNet["Require Internet for First Sign-In"]
@@ -147,17 +147,17 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    Splash["1. Splash Screen<br/>(2.8s or tap)"] -->|"Remember Me = true"| Dash["3. Dashboard<br/>(Role-Aware + Live Network Badge)"]
-    Splash -->|"Not signed in"| Login["2. Login Screen<br/>(Supervisor / Field Worker)"]
+    Splash["1. Splash Screen (2.8s or tap)"] -->|"Remember Me = true"| Dash["3. Dashboard (Role-Aware + Network Badge)"]
+    Splash -->|"Not signed in"| Login["2. Login Screen (Supervisor / Field Worker)"]
     Login --> Dash
 
-    Dash -->|"Field Worker"| DC["4. Data Collection<br/>(Census Form + GPS + Photo)"]
-    Dash -->|"Field Worker"| MR["5. My Field Records<br/>(All / Drafts / Pending / Synced)"]
-    Dash -->|"Field Worker"| SQ["6. Synchronization & Queue<br/>(Manual Sync + Settings)"]
+    Dash -->|"Field Worker"| DC["4. Data Collection (Census Form + GPS + Photo)"]
+    Dash -->|"Field Worker"| MR["5. My Field Records (All / Drafts / Pending / Synced)"]
+    Dash -->|"Field Worker"| SQ["6. Synchronization and Queue (Manual Sync + Settings)"]
 
-    Dash -->|"Supervisor"| SR["7. Supervisor Review<br/>(Approve / Reject / Inline Edit)"]
-    Dash -->|"Supervisor"| AR["8. All Master Census Data<br/>(Search All Households)"]
-    Dash -->|"Supervisor"| UM["9. User Management<br/>(Create / Edit / Delete Users)"]
+    Dash -->|"Supervisor"| SR["7. Supervisor Review (Approve / Reject / Edit)"]
+    Dash -->|"Supervisor"| AR["8. All Master Census Data (Search Households)"]
+    Dash -->|"Supervisor"| UM["9. User Management (Create / Edit / Delete Users)"]
 ```
 
 | # | Screen | Role Access | Features |
