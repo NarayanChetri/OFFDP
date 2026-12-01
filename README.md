@@ -204,11 +204,9 @@ OFFDP/
 
 ---
 
-## Role-Based Access & Default Credentials
+## Role-Based Access & Account Setup
 
-- **Default Supervisor Account:**
-  - **Username:** `narayan`
-  - **Password:** `admin`
+- **Supervisor Account:** Seeded in the Supabase `app_users` table (`role = 'supervisor'`). Contact a project maintainer for demo credentials, or insert a supervisor row when setting up your own Supabase project.
 - **Field Worker Accounts:** Created and managed by a Supervisor in the **User Management** screen (stored in Supabase `app_users` and cached locally upon first online sign-in).
 
 ---
