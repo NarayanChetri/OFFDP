@@ -1,4 +1,4 @@
-# OFFDP — Offline-First Field Data Platform (Digital Census 2026)
+# OFFDP — Offline-First Field Data Platform (Digital Census)
 
 **Authors:** Reetik Sil, Narayan Chetri, Dipankar Das  
 **Programme:** Master of Computer Applications (MCA), Tezpur University  
