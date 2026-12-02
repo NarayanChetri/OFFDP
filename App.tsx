@@ -102,7 +102,7 @@ export default function App() {
       explicitUser !== undefined
         ? explicitUser
         : autoLogin
-        ? await AuthService.getCurrentUser()
+        ? await AuthService.refreshSessionUser(isOnlineRef.current)
         : null;
 
     const loadedRecords = await StorageService.getRecords(
@@ -116,7 +116,7 @@ export default function App() {
     setRecords(loadedRecords);
     setSyncQueue(loadedQueue);
     setLastSyncTime(loadedTime);
-    if (activeUser && explicitUser === undefined) {
+    if (explicitUser === undefined) {
       setCurrentUser(activeUser);
     }
   };
@@ -159,7 +159,9 @@ export default function App() {
   const handleSplashContinue = async () => {
     const autoLogin = await AuthService.shouldAutoLogin();
     if (autoLogin) {
-      const activeUser = await AuthService.getCurrentUser();
+      const activeUser =
+        currentUserRef.current ||
+        (await AuthService.refreshSessionUser(isOnlineRef.current));
       if (activeUser) {
         setCurrentUser(activeUser);
         setCurrentScreen('Dashboard');
@@ -318,6 +320,9 @@ export default function App() {
   // Logout handler
   const handleLogout = async () => {
     await AuthService.logout();
+    setDrawerVisible(false);
+    setEditingDraft(null);
+    setRecords([]);
     setCurrentUser(null);
     setCurrentScreen('Login');
   };

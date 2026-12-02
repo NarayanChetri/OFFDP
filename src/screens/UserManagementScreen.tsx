@@ -28,9 +28,11 @@ export const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
   isOnline,
 }) => {
   const [users, setUsers] = useState<User[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Form state
   const [name, setName] = useState('');
@@ -61,9 +63,13 @@ export const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
     setAlertState({ visible: true, title, message, type, buttons });
   };
 
-  const loadUsers = async () => {
-    const list = await AuthService.getUsers(isOnline);
+  const loadUsers = async (forceCloud: boolean = false) => {
+    const [list, sessionUser] = await Promise.all([
+      AuthService.getUsers(isOnline, forceCloud),
+      AuthService.getCurrentUser(),
+    ]);
     setUsers(list);
+    setCurrentUserId(sessionUser?.id || null);
   };
 
   useEffect(() => {
@@ -107,6 +113,8 @@ export const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
   };
 
   const handleSave = async () => {
+    if (isSaving) return;
+
     if (!isOnline) {
       showOfflineAlert(editingUser ? 'update' : 'create');
       return;
@@ -117,56 +125,70 @@ export const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
         showAlert('Validation Error', 'Full Name is required.', 'error');
         return;
       }
-      const result = await AuthService.updateUser(
-        editingUser.id,
-        {
-          name,
-          ...(password.trim() ? { password } : {}),
-          role,
-        },
-        isOnline
-      );
 
-      if (result.success) {
-        setModalVisible(false);
-        await loadUsers();
-        showAlert('User Updated', `User @${username} was updated successfully.`, 'success');
-      } else {
-        showAlert(
-          result.offlineBlocked ? 'Internet Required' : 'Error',
-          result.error || 'Failed to update user.',
-          result.offlineBlocked ? 'warning' : 'error'
+      setIsSaving(true);
+      try {
+        const result = await AuthService.updateUser(
+          editingUser.id,
+          {
+            name,
+            ...(password.trim() ? { password } : {}),
+            role,
+          },
+          isOnline
         );
+
+        if (result.success) {
+          const displayUsername = result.user?.username || username.trim().toLowerCase();
+          setModalVisible(false);
+          await loadUsers(true);
+          showAlert('User Updated', `User @${displayUsername} was updated successfully.`, 'success');
+        } else {
+          showAlert(
+            result.offlineBlocked ? 'Internet Required' : 'Error',
+            result.error || 'Failed to update user.',
+            result.offlineBlocked ? 'warning' : 'error'
+          );
+        }
+      } finally {
+        setIsSaving(false);
       }
     } else {
       if (!name.trim() || !username.trim() || !password.trim()) {
         showAlert('Validation Error', 'Full Name, Username, and Password are all required.', 'error');
         return;
       }
-      const result = await AuthService.createUser(
-        {
-          name,
-          username,
-          password,
-          role,
-        },
-        isOnline
-      );
 
-      if (result.success) {
-        setModalVisible(false);
-        await loadUsers();
-        showAlert(
-          'User Created',
-          `User @${username} registered successfully as ${role === 'supervisor' ? 'Supervisor' : 'Field Worker'}.`,
-          'success'
+      setIsSaving(true);
+      try {
+        const result = await AuthService.createUser(
+          {
+            name,
+            username,
+            password,
+            role,
+          },
+          isOnline
         );
-      } else {
-        showAlert(
-          result.offlineBlocked ? 'Internet Required' : 'Error',
-          result.error || 'Failed to create user.',
-          result.offlineBlocked ? 'warning' : 'error'
-        );
+
+        if (result.success) {
+          const displayUsername = result.user?.username || username.trim().toLowerCase();
+          setModalVisible(false);
+          await loadUsers(true);
+          showAlert(
+            'User Created',
+            `User @${displayUsername} registered successfully as ${role === 'supervisor' ? 'Supervisor' : 'Field Worker'}.`,
+            'success'
+          );
+        } else {
+          showAlert(
+            result.offlineBlocked ? 'Internet Required' : 'Error',
+            result.error || 'Failed to create user.',
+            result.offlineBlocked ? 'warning' : 'error'
+          );
+        }
+      } finally {
+        setIsSaving(false);
       }
     }
   };
@@ -241,7 +263,7 @@ export const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
             <Ionicons name="create-outline" size={20} color={COLORS.primary} />
           </TouchableOpacity>
 
-          {item.username !== 'narayan' && (
+          {item.username.toLowerCase() !== 'narayan' && item.id !== currentUserId && (
             <TouchableOpacity
               style={styles.actionIconBtn}
               onPress={() => handleDelete(item)}
@@ -287,7 +309,7 @@ export const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
             refreshing={isRefreshing}
             onRefresh={async () => {
               setIsRefreshing(true);
-              await loadUsers();
+              await loadUsers(true);
               setIsRefreshing(false);
             }}
             colors={['#7c3aed']}
@@ -410,9 +432,17 @@ export const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
+              <TouchableOpacity
+                style={[styles.saveBtn, isSaving && { opacity: 0.7 }]}
+                onPress={handleSave}
+                disabled={isSaving}
+              >
                 <Text style={styles.saveBtnText}>
-                  {editingUser ? 'Save Changes' : 'Create User'}
+                  {isSaving
+                    ? 'Saving...'
+                    : editingUser
+                    ? 'Save Changes'
+                    : 'Create User'}
                 </Text>
               </TouchableOpacity>
             </View>
