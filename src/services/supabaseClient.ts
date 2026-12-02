@@ -5,6 +5,28 @@ export const SUPABASE_URL = 'https://qoaxujrwqcvshxitbyni.supabase.co';
 export const SUPABASE_ANON_KEY = 'sb_publishable_9wRjh1hl29rChCc1yFCU7w_ri9UD-kK';
 
 const SUPABASE_REQUEST_TIMEOUT_MS = 8000;
+const SUPABASE_UPLOAD_TIMEOUT_MS = 30000;
+
+const getRequestTimeoutMs = (input: RequestInfo | URL, init?: RequestInit): number => {
+  const url =
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+      ? input.toString()
+      : input.url;
+  const method = (init?.method || 'GET').toUpperCase();
+  const bodyLength = typeof init?.body === 'string' ? init.body.length : 0;
+
+  if (
+    bodyLength > 32768 ||
+    (url.includes('/rest/v1/field_records') &&
+      (method === 'POST' || method === 'PATCH' || method === 'PUT'))
+  ) {
+    return SUPABASE_UPLOAD_TIMEOUT_MS;
+  }
+
+  return SUPABASE_REQUEST_TIMEOUT_MS;
+};
 
 /**
  * Validates that real Supabase credentials are configured and non-empty.
@@ -67,9 +89,10 @@ const fetchWithTimeout: typeof fetch = async (input, init) => {
     }
   }
 
+  const timeoutMs = getRequestTimeoutMs(input, init);
   const timeoutId = setTimeout(() => {
     controller.abort();
-  }, SUPABASE_REQUEST_TIMEOUT_MS);
+  }, timeoutMs);
 
   try {
     return await fetch(input, {

@@ -159,7 +159,9 @@ export default function App() {
   const handleSplashContinue = async () => {
     const autoLogin = await AuthService.shouldAutoLogin();
     if (autoLogin) {
-      const activeUser = await AuthService.refreshSessionUser(isOnlineRef.current);
+      const activeUser =
+        currentUserRef.current ||
+        (await AuthService.refreshSessionUser(isOnlineRef.current));
       if (activeUser) {
         setCurrentUser(activeUser);
         setCurrentScreen('Dashboard');

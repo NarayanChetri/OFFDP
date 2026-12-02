@@ -18,6 +18,9 @@ interface CachedCredential {
 }
 
 export class AuthService {
+  private static refreshSessionPromise: Promise<User | null> | null = null;
+  private static lastSessionRefreshAt: number = 0;
+
   private static normalizeUsername(raw: string): string {
     return raw.trim().toLowerCase();
   }
@@ -475,38 +478,59 @@ export class AuthService {
    * Re-validates an auto-logged-in session against Supabase when online so
    * role updates or account deletions take effect immediately, while safely
    * preserving offline sessions when disconnected.
+   * Deduplicates concurrent or back-to-back startup calls.
    */
   static async refreshSessionUser(isOnline: boolean = true): Promise<User | null> {
-    const current = await this.getCurrentUser();
-    if (!current) return null;
-
-    if (!isOnline || !isSupabaseConfigured()) {
-      return current;
+    if (this.refreshSessionPromise) {
+      return this.refreshSessionPromise;
     }
 
-    try {
-      const { data: rows, error } = await supabase
-        .from('app_users')
-        .select(USER_PUBLIC_COLUMNS)
-        .eq('id', current.id)
-        .limit(1);
+    const now = Date.now();
+    if (now - this.lastSessionRefreshAt < 5000) {
+      return this.getCurrentUser();
+    }
 
-      if (error) {
+    this.refreshSessionPromise = (async () => {
+      const current = await this.getCurrentUser();
+      if (!current) return null;
+
+      if (!isOnline || !isSupabaseConfigured()) {
         return current;
       }
 
-      if (!rows || rows.length === 0) {
-        await this.removeCachedCredential(current.username);
-        await this.logout();
-        return null;
-      }
+      try {
+        const { data: rows, error } = await supabase
+          .from('app_users')
+          .select(USER_PUBLIC_COLUMNS)
+          .eq('id', current.id)
+          .limit(1);
 
-      const freshUser = this.mapCloudUser(rows[0], true);
-      await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(freshUser));
-      await this.updateCachedUserMetadata(freshUser);
-      return freshUser;
-    } catch {
-      return current;
+        this.lastSessionRefreshAt = Date.now();
+
+        if (error) {
+          return current;
+        }
+
+        if (!rows || rows.length === 0) {
+          await this.removeCachedCredential(current.username);
+          await this.logout();
+          return null;
+        }
+
+        const freshUser = this.mapCloudUser(rows[0], true);
+        await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(freshUser));
+        await this.updateCachedUserMetadata(freshUser);
+        return freshUser;
+      } catch {
+        this.lastSessionRefreshAt = Date.now();
+        return current;
+      }
+    })();
+
+    try {
+      return await this.refreshSessionPromise;
+    } finally {
+      this.refreshSessionPromise = null;
     }
   }
 
@@ -531,6 +555,7 @@ export class AuthService {
   }
 
   static async logout(): Promise<void> {
+    this.lastSessionRefreshAt = 0;
     await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
     await AsyncStorage.setItem(REMEMBER_ME_KEY, 'false');
   }
